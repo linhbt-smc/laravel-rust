@@ -1,0 +1,80 @@
+name: laravel-rust
+
+networks:
+  network-laravel-rust:
+    driver: bridge
+
+volumes:
+  mysql-data:
+  cargo-registry:
+  cargo-build: # build-dir trong app/.cargo/config.toml ({cargo-cache-home}/build)
+  cargo-target:
+
+services:
+  # Reverse proxy -> Laravel for Rust (app:8000)
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nginx-laravel-rust
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    networks:
+      - network-laravel-rust
+
+  # Laravel for Rust: `laravel dev` = server (cargo run + hot reload) + queue worker + Vite
+  app:
+    build:
+      context: ./docker/app
+    image: laravel-rust/app:dev
+    container_name: app-laravel-rust
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./app:/app
+      - cargo-registry:/usr/local/cargo/registry
+      - cargo-build:/usr/local/cargo/build
+      - cargo-target:/cargo-target # target ngoài bind mount Windows cho build nhanh
+    environment:
+      CARGO_TARGET_DIR: /cargo-target
+      # Bind mount từ Windows không có inotify -> nodemon/Vite dùng polling
+      CHOKIDAR_USEPOLLING: "true"
+      VITE_HOST: 0.0.0.0
+      VITE_PORT: ${VITE_PORT:-5173}
+      VITE_ORIGIN: "http://localhost:${VITE_PORT:-5173}"
+      RUN_MIGRATIONS: "${RUN_MIGRATIONS:-true}"
+    ports:
+      - "${VITE_PORT:-5173}:${VITE_PORT:-5173}" # Vite dev server + HMR (trình duyệt gọi trực tiếp)
+    tty: true
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - network-laravel-rust
+
+  mysql:
+    image: mysql:8.0
+    container_name: mysql-laravel-rust
+    restart: unless-stopped
+    ports:
+      - "${FORWARD_DB_PORT:-3307}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "${DB_ROOT_PASSWORD}"
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: "${DB_DATABASE}"
+      MYSQL_USER: "${DB_USERNAME}"
+      MYSQL_PASSWORD: "${DB_PASSWORD}"
+      TZ: Asia/Ho_Chi_Minh
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${DB_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - network-laravel-rust
