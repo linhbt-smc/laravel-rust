@@ -8,6 +8,7 @@ interface Props {
 }
 
 const docs = "https://laravel.com/rust/docs";
+const dockerDocs = "/docs";
 
 export default function Welcome({ laravelVersion }: Props) {
   return (
@@ -27,6 +28,12 @@ export default function Welcome({ laravelVersion }: Props) {
             className="font-medium text-zinc-450 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
           >
             Documentation
+          </a>
+          <a
+            href={dockerDocs}
+            className="font-medium text-zinc-450 underline decoration-zinc-500/30 underline-offset-4 transition hover:decoration-zinc-500 text-[11px]"
+          >
+            Laravel for Rust in Docker
           </a>
         </footer>
       </div>
