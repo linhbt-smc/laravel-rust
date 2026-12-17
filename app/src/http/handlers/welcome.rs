@@ -10,3 +10,7 @@ pub async fn docs() -> Page {
         number => laravel::VERSION
     })
 }
+
+pub async fn quickstart() -> Page {
+    inertia::render("Quickstart", props! { laravelVersion => laravel::VERSION })
+}
